@@ -306,23 +306,11 @@ namespace ByteDance.PICO.XR
         PicoTouchpad = 1010022002
     }
 
-    public enum PxrEnvironmentPassthroughType
-    {
-        Keyboard = 0,
-        PicoKeyboard = 1
-    }
-
     public enum PxrKeyboardPassthroughLevel
     {
         Disabled = 0,
         Enabled = 1,
         EnabledHandNearby = 2
-    }
-
-    public enum PxrPicoKeyboardPassthroughLevel
-    {
-        Disabled = 0,
-        Enabled = 1
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -331,14 +319,6 @@ namespace ByteDance.PICO.XR
         public XrStructureType type;
         public IntPtr next;
         public PxrKeyboardPassthroughLevel level;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct XrPicoKeyboardPassthroughState
-    {
-        public XrStructureType type;
-        public IntPtr next;
-        public PxrPicoKeyboardPassthroughLevel level;
     }
 
     public enum PxrPeripheralBrand
@@ -1025,8 +1005,6 @@ namespace ByteDance.PICO.XR
         XR_TYPE_SYSTEM_DYNAMIC_OBJECT_MOUSE_PROPERTIES_PICO = 1010019000,
         XR_TYPE_SYSTEM_DYNAMIC_OBJECT_PICO_KEYBOARD_PROPERTIES_PICO = 1010022001,
         XR_TYPE_PERIPHERAL_PICO_KEYBOARD_DATA_PICO = 1010022002,
-        XR_TYPE_PICO_KEYBOARD_PASSTHROUGH_STATE_PICO = 1010023001,
-        XR_TYPE_EVENT_DATA_PICO_KEYBOARD_PASSTHROUGH_STATE_CHANGED_PICO = 1010023002,
         XR_TYPE_SPACE_LOCATION_ALIGNED_PICO = 1010025000,
         XR_TYPE_SPACE_LOCATION_MODEL_SCALE_PICO = 1010025001,
         XR_TYPE_SENSE_DATA_PROVIDER_CREATE_INFO_SPATIAL_PLANE_PICO =  1010027001,

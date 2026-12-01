@@ -178,11 +178,13 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
         {
             string nodeName = ShaderGraphUtil.NodeUtil.GetNodeName(node, context);
             MaterialXDataType outputDataTypeName = outputType ?? TypeUtil.GetMaterialXDataType(ShaderGraphUtil.SlotUtil.GetPrimaryOutputSlot(node));
-
-            var nodeData = graph.AddNode(nodeName, nodeType, outputDataTypeName);
+            bool createdNode = graph.GetOrAddNode(nodeName, nodeType, outputDataTypeName, out var nodeData);
 
             var outputSlot = ShaderGraphUtil.SlotUtil.GetPrimaryOutputSlot(node);
             stagingEdges.AddPort(outputSlot.slotReference, nodeData.Name);
+
+            if (!createdNode)
+                return nodeData;
 
 
             var inputSlots = new List<MaterialSlot>();

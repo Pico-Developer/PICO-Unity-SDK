@@ -11,6 +11,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
         internal Dictionary<SlotReference, (string xNode, string xPort)> SlotToPort = new();
         internal Dictionary<(string xNode, string xPort), SlotReference> PortToSlot = new();
         internal List<Edge> ShaderGraphEdges = new();
+        internal HashSet<string> PassthroughNodes = new();
 
         internal void AddPort(SlotReference slot, string materialXNode, string materialXPort = "")
         {
@@ -54,11 +55,50 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine("Failed to resolve port connections for " + graphData.Name + ": " + e.Message);
+                    throw new InvalidOperationException(
+                        $"Failed to resolve export connection in '{graphData.Name}' from " +
+                        $"'{edge.outputSlot.node?.name}.{edge.outputSlot.slotId}' to " +
+                        $"'{edge.inputSlot.node?.name}.{edge.inputSlot.slotId}': {e.Message}", e);
                 }
             }
             
             HandleTypeConversion(graphData);
+            CollapsePassthroughNodes(graphData);
+        }
+
+        private void CollapsePassthroughNodes(MaterialXGraphData graphData)
+        {
+            if (PassthroughNodes.Count == 0)
+                return;
+
+            var sources = new Dictionary<string, string>();
+            string ResolveSource(string name, HashSet<string> visiting)
+            {
+                if (!PassthroughNodes.Contains(name))
+                    return name;
+                if (sources.TryGetValue(name, out var resolved))
+                    return resolved;
+                if (!visiting.Add(name))
+                    throw new InvalidOperationException($"Circular subgraph port connection at '{name}'.");
+                string source = graphData.GetConnectedNode(name, "in");
+                if (string.IsNullOrEmpty(source))
+                    throw new InvalidOperationException($"Missing source for subgraph port '{name}'.");
+                resolved = ResolveSource(source, visiting);
+                visiting.Remove(name);
+                sources.Add(name, resolved);
+                return resolved;
+            }
+
+            // Keep conversions at graph boundaries, but do not export the temporary identity nodes.
+            var updatedEdges = new Dictionary<(string dstNode, string dstPort), string>();
+            foreach (var edge in graphData.Edges)
+            {
+                if (!PassthroughNodes.Contains(edge.Key.dstNode))
+                    updatedEdges.Add(edge.Key, ResolveSource(edge.Value, new HashSet<string>()));
+            }
+            graphData.Edges = updatedEdges;
+            foreach (string node in PassthroughNodes)
+                graphData.RemoveNode(node);
         }
 
         private static void HandleTypeConversion(MaterialXGraphData graphData)

@@ -11,6 +11,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityGLTF;
+using ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph;
 
 namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 {
@@ -151,6 +152,8 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
             runtime.globalImageBasedLightingScale = runtimeSettings.m_globalImageBasedLightingScale;
             runtime.autoAddUIHoverEffect = runtimeSettings.m_autoAddUIHoverEffect;
             runtime.enableDynamicLights = runtimeSettings.m_enableDynamicLights;
+            runtime.sharedSpaceLumenScale = runtimeSettings.m_sharedSpaceLumenScale;
+            runtime.fullspaceLumenScale = runtimeSettings.m_fullspaceLumenScale;
 
             runtime.resourceData = AssetExportManager.GetResourceData(false);
             runtime.sceneData = GetSceneData(scene, exportedPath);
@@ -159,6 +162,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 
         public static void ExportScene(Scene scene, string exportedPath, SpatialAdapterExporterSettings settings)
         {
+            using var sharedGraphScope = SharedShaderGraphExporter.BeginAsset(scene.path, true);
             var exportRoots = scene.GetRootGameObjects().ToList().Where(
                 x => x.GetComponent<SpatialAdapterRuntime>() == null
             ).ToArray();

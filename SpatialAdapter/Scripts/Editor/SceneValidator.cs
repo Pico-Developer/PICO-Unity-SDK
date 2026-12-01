@@ -10,15 +10,12 @@ namespace ByteDance.PICO.SpatialAdapter.Editor {
 
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            // only require Spatial Camera if SpatialAdapter is enabled, do not require SpatialCamera for now
+            // Keep warning when a scene has no SpatialCamera, but allow multiple cameras so
+            // additive scene loading can promote another SpatialCamera to Current at runtime.
             SpatialCamera[] spatialCameras = Object.FindObjectsOfType<SpatialCamera>();
             if (spatialCameras.Length == 0)
             {
                 Debug.LogWarning($"SpatialAdapter: Spatial Camera missing in scene {scene.name}!");
-            }
-            else if (spatialCameras.Length > 1)
-            {
-                throw new BuildFailedException($"SpatialAdapter: Multiple Spatial Cameras found in scene {scene.name}! Each scene may only contain one Spatial Camera...");
             }
         }
     }

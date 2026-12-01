@@ -2331,7 +2331,7 @@ namespace ByteDance.PICO.XR
     
     public static class PXR_Plugin
     {
-        public const string PXR_SDK_Version = "6.2.0";
+        public const string PXR_SDK_Version = "6.3.2";
         public const string PXR_PLATFORM_DLL = "PxrPlatform";
         private static int PXR_API_Version = 0;
 
@@ -2450,23 +2450,13 @@ namespace ByteDance.PICO.XR
             ref XrPeripheralPicoKeyboardDataNative picoKeyboardData);
 
         [DllImport(PXR_PLATFORM_DLL, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int Pxr_EnumerateSupportedEnvironmentPassthroughTypes(
-            ulong capacityInput,
-            out ulong countOutput,
-            [Out] PxrEnvironmentPassthroughType[] supportedTypes);
-
-        [DllImport(PXR_PLATFORM_DLL, CallingConvention = CallingConvention.Cdecl)]
         private static extern int Pxr_SetEnvironmentPassthroughPreference(
-            PxrEnvironmentPassthroughType passthroughType,
+            int passthroughType,
             [MarshalAs(UnmanagedType.I1)] bool enabled);
 
         [DllImport(PXR_PLATFORM_DLL, CallingConvention = CallingConvention.Cdecl)]
         private static extern int Pxr_GetKeyboardPassthroughState(
             ref XrKeyboardPassthroughState state);
-
-        [DllImport(PXR_PLATFORM_DLL, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int Pxr_GetPicoKeyboardPassthroughState(
-            ref XrPicoKeyboardPassthroughState state);
 
         [DllImport(PXR_PLATFORM_DLL, CallingConvention = CallingConvention.Cdecl)]
         private static extern int Pxr_GetAnchorUuid(ulong anchorHandle, out PxrUuid uuid);
@@ -7160,44 +7150,13 @@ namespace ByteDance.PICO.XR
                 return UPxr_ConvertIntToPxrResult(result);
             }
 
-            public static PxrResult UPxr_EnumerateSupportedEnvironmentPassthroughTypes(
-                out PxrEnvironmentPassthroughType[] supportedTypes)
+            public static PxrResult UPxr_SetKeyboardPassthroughEnabled(bool enabled)
             {
 #if (UNITY_ANDROID && !UNITY_EDITOR) || PICO_LIVE_PREVIEW
-                var result = Pxr_EnumerateSupportedEnvironmentPassthroughTypes(
-                    0,
-                    out var count,
-                    null);
-                if (UPxr_ConvertIntToPxrResult(result) != PxrResult.SUCCESS)
-                {
-                    supportedTypes = Array.Empty<PxrEnvironmentPassthroughType>();
-                    return UPxr_ConvertIntToPxrResult(result);
-                }
-
-                if (count > int.MaxValue)
-                {
-                    supportedTypes = Array.Empty<PxrEnvironmentPassthroughType>();
-                    return PxrResult.ERROR_SIZE_INSUFFICIENT;
-                }
-                supportedTypes = new PxrEnvironmentPassthroughType[(int)count];
-                result = Pxr_EnumerateSupportedEnvironmentPassthroughTypes(
-                    count,
-                    out count,
-                    supportedTypes);
-                return UPxr_ConvertIntToPxrResult(result);
-#else
-                supportedTypes = Array.Empty<PxrEnvironmentPassthroughType>();
-                return PxrResult.ERROR_RUNTIME_FAILURE;
-#endif
-            }
-
-            public static PxrResult UPxr_SetEnvironmentPassthroughPreference(
-                PxrEnvironmentPassthroughType passthroughType,
-                bool enabled)
-            {
-#if (UNITY_ANDROID && !UNITY_EDITOR) || PICO_LIVE_PREVIEW
+                // The native ABI still takes an environment passthrough type. Type 0 is the
+                // third-party keyboard; it is the only category exposed by this SDK feature.
                 return UPxr_ConvertIntToPxrResult(
-                    Pxr_SetEnvironmentPassthroughPreference(passthroughType, enabled));
+                    Pxr_SetEnvironmentPassthroughPreference(0, enabled));
 #else
                 return PxrResult.ERROR_RUNTIME_FAILURE;
 #endif
@@ -7212,22 +7171,6 @@ namespace ByteDance.PICO.XR
                 };
 #if (UNITY_ANDROID && !UNITY_EDITOR) || PICO_LIVE_PREVIEW
                 var result = Pxr_GetKeyboardPassthroughState(ref state);
-#else
-                var result = (int)PxrResult.ERROR_RUNTIME_FAILURE;
-#endif
-                level = state.level;
-                return UPxr_ConvertIntToPxrResult(result);
-            }
-
-            public static PxrResult UPxr_GetPicoKeyboardPassthroughState(
-                out PxrPicoKeyboardPassthroughLevel level)
-            {
-                var state = new XrPicoKeyboardPassthroughState
-                {
-                    type = XrStructureType.XR_TYPE_PICO_KEYBOARD_PASSTHROUGH_STATE_PICO
-                };
-#if (UNITY_ANDROID && !UNITY_EDITOR) || PICO_LIVE_PREVIEW
-                var result = Pxr_GetPicoKeyboardPassthroughState(ref state);
 #else
                 var result = (int)PxrResult.ERROR_RUNTIME_FAILURE;
 #endif

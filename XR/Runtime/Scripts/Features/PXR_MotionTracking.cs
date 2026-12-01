@@ -511,6 +511,21 @@ namespace ByteDance.PICO.XR
         {
             return PXR_Plugin.MotionTracking.UPxr_CheckMotionTrackerNumber((int)number);
         }
+
+        /// <summary>
+        /// Checks whether the current tracking mode and the number of motion trackers connected are as expected.
+        /// If not, a panel will appear to let the user switch the tracking mode and perform calibration accordingly.
+        /// </summary>
+        /// <param name="number">Specifies the expected number of motion trackers as an integer. You can get the result from callback `RequestMotionTrackerCompleteAction`.
+        /// </param>
+        /// <returns>
+        /// - `0`: success
+        /// - `1`: failure
+        /// </returns>
+        public static int CheckMotionTrackerNumber(int number)
+        {
+            return PXR_Plugin.MotionTracking.UPxr_CheckMotionTrackerNumber(number);
+        }
         
         /// <summary>Gets the current tracking mode of the PICO Motion Tracker connected.</summary>
         /// <returns>The current tracking mode.</summary>

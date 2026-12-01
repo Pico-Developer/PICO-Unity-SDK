@@ -251,7 +251,21 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 
         public static void CopyExportedAssetsToFinalBuild()
         {
-            CopyDirectory(k_ExportDirectory, k_FinalBuildDirectory);
+            Directory.CreateDirectory(k_FinalBuildDirectory);
+            foreach (string file in Directory.GetFiles(k_ExportDirectory))
+            {
+                File.Copy(file, Path.Combine(k_FinalBuildDirectory, Path.GetFileName(file)), true);
+            }
+
+            foreach (string directory in Directory.GetDirectories(k_ExportDirectory))
+            {
+                string directoryName = Path.GetFileName(directory);
+                // The bundler's incremental cache is not a runtime asset.
+                if (string.Equals(directoryName, "BundleCache", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                CopyDirectory(directory, Path.Combine(k_FinalBuildDirectory, directoryName));
+            }
         }
 
         public static void CleanFinalBuildDirectory()

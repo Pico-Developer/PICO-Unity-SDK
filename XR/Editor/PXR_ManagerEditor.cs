@@ -305,6 +305,7 @@ namespace ByteDance.PICO.XR.Editor
 #if ENABLE_PICO_XR_SDK
             projectConfig.imageTracking = EditorGUILayout.Toggle("Image Tracking", projectConfig.imageTracking);
             projectConfig.objectTracking = EditorGUILayout.Toggle("Object Tracking", projectConfig.objectTracking);
+            projectConfig.keyboardPassthrough = EditorGUILayout.Toggle("Keyboard Passthrough", projectConfig.keyboardPassthrough);
 #endif
             EditorGUILayout.EndVertical();
             //mr safeguard

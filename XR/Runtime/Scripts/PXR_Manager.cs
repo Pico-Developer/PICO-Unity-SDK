@@ -174,7 +174,6 @@ namespace ByteDance.PICO.XR
         public static event Action DynamicObjectDataUpdated;
         public static event Action<List<PxrDynamicObjectData>> DynamicObjectTrackingDataUpdated;
         public static event Action<PxrKeyboardPassthroughLevel> KeyboardPassthroughStateChanged;
-        public static event Action<PxrPicoKeyboardPassthroughLevel> PicoKeyboardPassthroughStateChanged;
         public static event Action<bool> EnableVideoSeeThroughAction;
         public static Action<PxrVstStatus> VstDisplayStatusChanged;
 
@@ -580,12 +579,6 @@ namespace ByteDance.PICO.XR
                 {
                     var level = (PxrKeyboardPassthroughLevel)BitConverter.ToInt32(eventDB.data, 16);
                     KeyboardPassthroughStateChanged?.Invoke(level);
-                    break;
-                }
-                case XrStructureType.XR_TYPE_EVENT_DATA_PICO_KEYBOARD_PASSTHROUGH_STATE_CHANGED_PICO:
-                {
-                    var level = (PxrPicoKeyboardPassthroughLevel)BitConverter.ToInt32(eventDB.data, 16);
-                    PicoKeyboardPassthroughStateChanged?.Invoke(level);
                     break;
                 }
             }

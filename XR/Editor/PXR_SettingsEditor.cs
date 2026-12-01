@@ -219,11 +219,19 @@ namespace ByteDance.PICO.XR.Editor
             {
                 PXR_ProjectSetting projectConfig = PXR_ProjectSetting.GetProjectConfig();
 
+                EditorGUI.BeginChangeCheck();
                 EditorGUILayout.PropertyField(appMode, guiAppMode);
+                bool modeSelectedManually = EditorGUI.EndChangeCheck();
                 // GetProjectConfig and SDK symbols must see the newly selected mode.
                 serializedObject.ApplyModifiedProperties();
                 PXR_Settings.AppMode currentMode = (PXR_Settings.AppMode)appMode.enumValueIndex;
                 bool appModeChanged = projectConfig.isSpatialAdapter != (currentMode == PXR_Settings.AppMode.Spatial);
+                if (modeSelectedManually)
+                {
+                    PXR_EditorAnalytics.MarkManualMode(currentMode == PXR_Settings.AppMode.Spatial
+                        ? PXR_EditorAnalytics.PicoSpatial
+                        : PXR_EditorAnalytics.PicoXR);
+                }
                 EditorGUILayout.Space(10);
 
                 if (PXR_Settings.AppMode.XR == currentMode)

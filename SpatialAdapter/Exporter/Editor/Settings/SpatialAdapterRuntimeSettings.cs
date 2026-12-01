@@ -47,8 +47,19 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         internal bool m_autoAddUIHoverEffect = false;
 
         [SerializeField]
-        [Tooltip("Replicate and synchronize Unity scene point and directional lights to SpatialAdapter Backend.")]
+        [Tooltip("Replicate and synchronize Unity scene point, directional, and spot lights to SpatialAdapter Backend.")]
         internal bool m_enableDynamicLights = false;
+
+        [SerializeField]
+        [Min(0f)]
+        [UnityEngine.Serialization.FormerlySerializedAs("m_lumenScaleFactor")]
+        [Tooltip("Multiplies Unity point, directional, and spot light intensity in constrained (shared-space) camera mode. Produces lumens for point/spot lights and lux for directional lights. Does not affect image-based lighting.")]
+        internal float m_sharedSpaceLumenScale = SpatialAdapterRuntime.DefaultSharedSpaceLumenScale;
+
+        [SerializeField]
+        [Min(0f)]
+        [Tooltip("Multiplies Unity point, directional, and spot light intensity in unconstrained (fullspace) camera mode. Produces lumens for point/spot lights and lux for directional lights. Does not affect image-based lighting.")]
+        internal float m_fullspaceLumenScale = SpatialAdapterRuntime.DefaultFullspaceLumenScale;
 
         public const string k_SpatialAdapterSDKDefine = "PICO_MS_SDK";
         public const string k_PicoSDKPackageName = "com.bytedance.pico.xr";
@@ -123,6 +134,16 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 
         internal void Sanitize()
         {
+            if (float.IsNaN(m_sharedSpaceLumenScale) || float.IsInfinity(m_sharedSpaceLumenScale) || m_sharedSpaceLumenScale < 0.0f)
+            {
+                m_sharedSpaceLumenScale = SpatialAdapterRuntime.DefaultSharedSpaceLumenScale;
+            }
+
+            if (float.IsNaN(m_fullspaceLumenScale) || float.IsInfinity(m_fullspaceLumenScale) || m_fullspaceLumenScale < 0.0f)
+            {
+                m_fullspaceLumenScale = SpatialAdapterRuntime.DefaultFullspaceLumenScale;
+            }
+
             // Clear any broken script reference first; otherwise the C# field is non-null
             // but unresolvable, and the null-coalescing fallback below won't trigger.
             ClearBrokenReference(this, nameof(m_defaultSpatialCameraConfiguration));

@@ -44,12 +44,14 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         private static readonly string k_bundleToolOverrideFlag = "--override-output";
         private static readonly string k_bundleToolRecursiveFlag = "--recursive";
         private static readonly string k_bundleToolExportTexturesFlag = "--texture-dir";
+
+        internal static bool IsAvailable() => ValidateBundleTool();
         
         public static bool ExportSpatialBundle(string inDir, string outFile, IEnumerable<BundleExportFormat> exportFormats)
         {
             if (!ValidateBundleTool())
             {
-                Debug.LogError("Spatial Bundle executable failed smoke test, please check Bundle tool directories.");
+                Debug.LogWarning("Spatial Bundle executable failed smoke test, please check Bundle tool directories.");
                 return false;
             }
 
@@ -105,10 +107,16 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 
             if (!Directory.Exists(k_bundleToolRootDirectory))
             {
+                string zipFile  = Path.Combine(k_toolsRootDirectory, k_bundleToolZipFilename);
+                if (!File.Exists(zipFile))
+                {
+                    Debug.LogWarning($"Spatial Bundle Tool zip not found: {zipFile}");
+                    return false;
+                }
+
                 Debug.LogWarning("Spatial Bundle Tool not installed, extracting!");
                 //  Create requisite home directories for the executables
                 Directory.CreateDirectory(k_bundleToolRootDirectory);
-                string zipFile  = Path.Combine(k_toolsRootDirectory, k_bundleToolZipFilename);
                 ZipFile.ExtractToDirectory(zipFile, k_bundleToolRootDirectory);
 
 #if UNITY_EDITOR_OSX
@@ -119,6 +127,12 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                     Directory.Delete(macosxArtifactsDir, true);
                 }
 #endif
+            }
+
+            if (!Directory.Exists(k_bundleToolPlatformDir) || !File.Exists(k_bundleToolExe))
+            {
+                Debug.LogWarning($"Spatial Bundle Tool executable or directory missing: {k_bundleToolExe}");
+                return false;
             }
 
 #if UNITY_EDITOR_OSX

@@ -10,6 +10,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         static ShaderGraphExportBridge()
         {
             GLTFEditorExporter.ExportShaderGraphWithOverride = ShaderGraphExporter.ExportShaderGraph;
+            GLTFEditorExporter.RegisterSharedShaderGraphMaterial = SharedShaderGraphExporter.RegisterMaterial;
         }
     }
 }

@@ -41,37 +41,57 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
             Material inputMaterial = null,
             string shaderGraphNameOverride = null)
         {
-            GraphData shaderGraphData = ShaderGraphDeserializer.LoadGraphData(assetPath);
-            var unsupportedNodes = MaterialXGraphConverter.GetUnsupportedNodes(shaderGraphData);
-            if (unsupportedNodes.Count > 0)
-            {
-                failureMessage = FormatUnsupportedNodeMessage(assetPath, unsupportedNodes);
+            if (!TryLoadGraph(assetPath, shaderGraphNameOverride, out var materialXGraphData, out failureMessage))
                 return false;
-            }
-
-            MaterialXGraphData materialXGraphData = MaterialXGraphConverter.Convert(
-                shaderGraphData,
-                assetPath,
-                shaderGraphNameOverride);
-
-            if (materialXGraphData == null)
-            {
-                failureMessage =
-                    $"SpatialAdapter ShaderGraph Exporter: Unable to export ShaderGraph '{Path.GetFileNameWithoutExtension(assetPath)}' from '{assetPath}'.";
-                return false;
-            }
 
             string outputString = MaterialXGraphSerializer.Serialize(materialXGraphData, inputMaterial);
             ExportTextures(materialXGraphData, assetExportRoot);
             FileInfo file = new(exportedFilePath);
             file.Directory.Create();
             File.WriteAllText(file.FullName, outputString);
-
-            failureMessage = null;
             return true;
         }
 
-        private static void ExportTextures(MaterialXGraphData graph, string assetExportRoot)
+        internal static bool TryLoadGraph(string assetPath, string nameOverride,
+            out MaterialXGraphData materialXGraphData, out string failureMessage)
+        {
+            materialXGraphData = null;
+            try
+            {
+                GraphData shaderGraphData = ShaderGraphDeserializer.LoadGraphData(assetPath);
+                if (shaderGraphData.isSubGraph)
+                    throw new InvalidOperationException("Subgraphs must be exported through a parent ShaderGraph, not as standalone materials.");
+
+                var expander = new SubGraphExpander();
+                expander.Expand(shaderGraphData, assetPath);
+                var unsupportedNodes = MaterialXGraphConverter.GetUnsupportedNodes(shaderGraphData, expander.DescribeNode);
+                if (unsupportedNodes.Count > 0)
+                {
+                    failureMessage = FormatUnsupportedNodeMessage(assetPath, unsupportedNodes);
+                    return false;
+                }
+
+                materialXGraphData = MaterialXGraphConverter.Convert(
+                    shaderGraphData,
+                    assetPath,
+                    nameOverride);
+
+                if (materialXGraphData == null)
+                    throw new InvalidOperationException("Graph conversion did not produce a material.");
+
+                failureMessage = null;
+                return true;
+            }
+            catch (Exception e)
+            {
+                materialXGraphData = null;
+                failureMessage =
+                    $"SpatialAdapter ShaderGraph Exporter: Unable to export ShaderGraph '{Path.GetFileNameWithoutExtension(assetPath)}' from '{assetPath}': {e.Message}";
+                return false;
+            }
+        }
+
+        internal static void ExportTextures(MaterialXGraphData graph, string assetExportRoot)
         {
             foreach (Texture tex in graph.InputTextures)
             {

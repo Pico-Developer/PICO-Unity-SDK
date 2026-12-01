@@ -32,7 +32,10 @@ namespace ByteDance.PICO.Enterprise
                 {
                     GameObject obj = new GameObject("PXR_EnterpriseTools");
                     instance = obj.AddComponent<PXR_EnterpriseTools>();
-                    DontDestroyOnLoad(obj);
+                    if (Application.isPlaying)
+                    {
+                        DontDestroyOnLoad(obj);
+                    }
                 }
 
                 return instance;

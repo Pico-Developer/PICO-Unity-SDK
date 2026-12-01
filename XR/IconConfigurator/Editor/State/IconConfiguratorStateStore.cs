@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -8,6 +9,7 @@ namespace ByteDance.PICO.IconConfigurator.Editor
     public class IconConfiguratorStateStore
     {
         private IconConfiguratorConfigAsset m_configAsset;
+        private bool m_saveFailureLogged;
 
         public string ConfigAssetPath => IconConfiguratorPaths.ConfigAssetPath;
 
@@ -35,7 +37,7 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 m_configAsset = ScriptableObject.CreateInstance<IconConfiguratorConfigAsset>();
                 IconConfiguratorConfigNormalizer.Normalize(m_configAsset);
                 AssetDatabase.CreateAsset(m_configAsset, IconConfiguratorPaths.ConfigAssetPath);
-                AssetDatabase.SaveAssets();
+                SaveConfigAsset();
             }
             else
             {
@@ -54,7 +56,31 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             }
 
             EditorUtility.SetDirty(m_configAsset);
-            AssetDatabase.SaveAssets();
+            SaveConfigAsset();
+        }
+
+        private void SaveConfigAsset()
+        {
+            try
+            {
+                // Persist only the configurator asset. AssetDatabase.SaveAssets() saves every dirty
+                // asset and can synchronously dispatch unrelated editor callbacks (for example
+                // dynamic font atlas rebuilds) that may throw and abort the caller's UI refresh.
+                AssetDatabase.SaveAssetIfDirty(m_configAsset);
+                m_saveFailureLogged = false;
+            }
+            catch (Exception exception)
+            {
+                // Keep the asset dirty so a later save attempt can persist it, and never let a
+                // failed save abort the configurator UI flow.
+                EditorUtility.SetDirty(m_configAsset);
+
+                if (!m_saveFailureLogged)
+                {
+                    m_saveFailureLogged = true;
+                    Debug.LogWarning($"[IconConfigurator] Failed to save configuration asset: {exception.Message}");
+                }
+            }
         }
 
         public string GetConfigGuid()

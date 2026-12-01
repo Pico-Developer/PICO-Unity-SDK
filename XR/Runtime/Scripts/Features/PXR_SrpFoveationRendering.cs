@@ -12,6 +12,8 @@ PICO Technology Co., Ltd.
 *******************************************************************************/
 
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using UnityEngine.Rendering;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -24,6 +26,11 @@ namespace ByteDance.PICO.XR
         private static bool hasRequestedState;
         private static FoveationLevel requestedLevel;
         private static bool requestedIsETFR;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private static bool nativeBridgeUnavailable;
+        [DllImport(PXR_Plugin.PXR_PLATFORM_DLL, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int Pxr_EnableSrpFoveationInfo(int enabled, string engineVersion);
+#endif
 #endif
 
         internal static bool TryApplyProjectSettings()
@@ -76,6 +83,24 @@ namespace ByteDance.PICO.XR
                 return false;
             }
 
+            // Only SRP on Unity 6/Vulkan opts in. Built-in keeps legacy eye attachments.
+            // Pair this C# change with the updated AAR; old AARs fail back safely.
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!nativeBridgeUnavailable)
+            {
+                try
+                {
+                    bool useBridge = GraphicsSettings.currentRenderPipeline != null &&
+                                     SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan;
+                    Pxr_EnableSrpFoveationInfo(useBridge ? 1 : 0, Application.unityVersion);
+                }
+                catch (System.EntryPointNotFoundException)
+                {
+                    nativeBridgeUnavailable = true;
+                    Debug.LogWarning("SRP_FOVEATION_V3 native bridge unavailable; use matching experimental AAR.");
+                }
+            }
+#endif
             displaySubsystem.foveatedRenderingFlags = requestedIsETFR && requestedLevel != FoveationLevel.None
                 ? XRDisplaySubsystem.FoveatedRenderingFlags.GazeAllowed
                 : XRDisplaySubsystem.FoveatedRenderingFlags.None;

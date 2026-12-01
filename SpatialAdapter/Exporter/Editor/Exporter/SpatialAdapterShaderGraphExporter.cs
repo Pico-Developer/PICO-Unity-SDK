@@ -1,4 +1,4 @@
-﻿
+using System.IO;
 using UnityEditor;
 using ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph;
 using UnityEngine;
@@ -13,7 +13,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         
         public override bool RegisterAsset(string assetPath, string exportedPath, bool isAssetDirty)
         {
-            if (!settings.m_exportShaderGraphs)
+            if (!AssetExportManager.ExportShaderGraphs)
             {
                 return true;
             }
@@ -31,11 +31,16 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                 return true;
             }
 
-            int shaderId = shader.GetInstanceID();
-            AddExportedPath(shaderId, exportedPath);
-            
+            if (SharedShaderGraphExporter.Enabled)
+            {
+                SharedShaderGraphExporter.RegisterGraph(assetPath, isAssetDirty);
+                AddExportedPath(shader.GetInstanceID(), exportedPath);
+                return true;
+            }
+
             if (!isAssetDirty)
             {
+                AddExportedPath(shader.GetInstanceID(), exportedPath);
                 return true;
             }
 
@@ -45,10 +50,37 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                     AssetExportHelpers.GetExportDirectory(),
                     out string failureMessage))
             {
+                DeleteStaleExport(exportedPath);
                 Debug.LogWarning(failureMessage);
+                return true;
             }
-            
+
+
+            AddExportedPath(shader.GetInstanceID(), exportedPath);
             return true;
+        }
+
+        private static void DeleteStaleExport(string exportedPath)
+        {
+            DeleteIfExists(exportedPath);
+
+            var exportedFilename = Path.GetFileNameWithoutExtension(exportedPath);
+            var sourceExtension = Path.GetExtension(exportedFilename);
+            if (sourceExtension == ".shadergraph" || sourceExtension == ".shadersubgraph")
+            {
+                string plainUsdaPath = Path.Combine(
+                    Path.GetDirectoryName(exportedPath) ?? string.Empty,
+                    Path.GetFileNameWithoutExtension(exportedFilename) + Path.GetExtension(exportedPath));
+                DeleteIfExists(plainUsdaPath);
+            }
+        }
+
+        private static void DeleteIfExists(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEditor;
@@ -61,7 +62,14 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                 for (int i = 0; i < filenames.Count; ++i)
                 {
                     scope.Display($"Streaming files to device... ({i} of {filenames.Count} sent)", i / (float)filenames.Count);
-                    SpatialAdapterRuntime.SendFile(filenames[i]);
+                    if (!File.Exists(filenames[i]))
+                    {
+                        Debug.LogWarning($"SpatialAdapter Play-to-Device: Skipping missing exported resource '{filenames[i]}'.");
+                        continue;
+                    }
+
+                    if (SpatialAdapterRuntime.SendFile(filenames[i]) != 0)
+                        throw new System.IO.IOException($"SpatialAdapter Play-to-Device: failed to send '{filenames[i]}'.");
                 }
             }
         }

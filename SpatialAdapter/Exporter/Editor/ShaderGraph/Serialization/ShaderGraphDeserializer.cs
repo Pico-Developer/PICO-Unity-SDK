@@ -11,8 +11,13 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
         internal static GraphData LoadGraphData(string path)
         {
             var fileContents = File.ReadAllText(path, Encoding.UTF8);
+            return LoadGraphData(path, fileContents);
+        }
+
+        internal static GraphData LoadGraphData(string path, string fileContents)
+        {
             var assetGuid = AssetDatabase.AssetPathToGUID(path);
-            var isSubGraph = Path.GetExtension(path) == ".shadersubgrpah";
+            var isSubGraph = Path.GetExtension(path) == ".shadersubgraph";
 
             var graphData = new GraphData
             {

@@ -379,43 +379,112 @@ namespace ByteDance.PICO.XR
         }
 
         /// <summary>
-        /// Enumerates the environment passthrough categories supported by the runtime.
+        /// Requests passthrough for third-party keyboards connected over Bluetooth, or laptop keyboards
+        /// while desktop streaming is active.
         /// </summary>
-        public static PxrResult EnumerateSupportedEnvironmentPassthroughTypes(
-            out PxrEnvironmentPassthroughType[] supportedTypes)
+        /// <remarks>
+        /// Only valid when "Keyboard Passthrough" is enabled in the PICO developer settings. Submitting a
+        /// preference does not guarantee an immediate effect: the system-level keyboard passthrough switch
+        /// must be on, a keyboard must be connected, and the application must not be fully immersed in VST.
+        /// Observe the actual result through <see cref="GetKeyboardPassthroughLevel"/> or
+        /// PXR_Manager.KeyboardPassthroughStateChanged. No data provider needs to be created or started.
+        /// This method does not request the MR permission; prefer
+        /// <see cref="SetKeyboardPassthroughEnabledAsync(bool, CancellationToken)"/> on device.
+        /// </remarks>
+        public static PxrResult SetKeyboardPassthroughEnabled(bool enabled)
         {
-            return PXR_Plugin.MixedReality.UPxr_EnumerateSupportedEnvironmentPassthroughTypes(
-                out supportedTypes);
+            return PXR_Plugin.MixedReality.UPxr_SetKeyboardPassthroughEnabled(enabled);
         }
 
         /// <summary>
-        /// Requests that the runtime enable or disable passthrough for an environment category.
+        /// Requests keyboard passthrough, requesting the MR permission first when it is still missing.
         /// </summary>
-        public static PxrResult SetEnvironmentPassthroughPreference(
-            PxrEnvironmentPassthroughType passthroughType,
-            bool enabled)
+        /// <remarks>
+        /// Use this overload on device: the runtime rejects the preference until the application holds the MR
+        /// permission, so the first call may show the permission dialog and completes only after the user
+        /// answers. Turning passthrough off never prompts for permission. Must be called from the main thread.
+        /// </remarks>
+        public static async Task<PxrResult> SetKeyboardPassthroughEnabledAsync(
+            bool enabled,
+            CancellationToken token = default)
         {
-            return PXR_Plugin.MixedReality.UPxr_SetEnvironmentPassthroughPreference(
-                passthroughType,
-                enabled);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (enabled)
+            {
+                var permissionResult = await EnsureKeyboardPassthroughPermissionAsync(token);
+                if (permissionResult != PxrResult.SUCCESS)
+                {
+                    return permissionResult;
+                }
+            }
+#endif
+            return SetKeyboardPassthroughEnabled(enabled);
         }
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private static bool? s_keyboardPassthroughPermissionGranted;
+        private static Task<PxrResult> s_keyboardPassthroughPermissionTask;
+
+        private static async Task<PxrResult> EnsureKeyboardPassthroughPermissionAsync(CancellationToken token)
+        {
+            if (s_keyboardPassthroughPermissionGranted == true)
+            {
+                return PxrResult.SUCCESS;
+            }
+
+            // A permission dialog is already pending, for example because the developer called this twice
+            // in a row. Waiting on the second request would never resolve, so share the first one.
+            if (s_keyboardPassthroughPermissionTask != null)
+            {
+                return await s_keyboardPassthroughPermissionTask;
+            }
+
+            s_keyboardPassthroughPermissionTask = RequestKeyboardPassthroughPermissionAsync();
+
+            var result = await s_keyboardPassthroughPermissionTask;
+            s_keyboardPassthroughPermissionTask = null;
+            return result;
+        }
+
+        private static async Task<PxrResult> RequestKeyboardPassthroughPermissionAsync()
+        {
+            int permissionState = -1;
+            PXR_PermissionRequest.RequestUserPermissionMR(
+                denied => permissionState = 1,
+                granted => permissionState = 0,
+                deniedAndDontAskAgain => permissionState = 2);
+
+            while (permissionState == -1)
+            {
+                await Task.Delay(200);
+            }
+
+            s_keyboardPassthroughPermissionGranted = permissionState == 0;
+            return permissionState == 0 ? PxrResult.SUCCESS : PxrResult.ERROR_PERMISSION_INSUFFICIENT;
+        }
+#endif
+
         /// <summary>
-        /// Gets the passthrough state for standard and laptop keyboards.
+        /// Gets the current passthrough level for third-party and laptop keyboards.
         /// </summary>
-        public static PxrResult GetKeyboardPassthroughState(
+        /// <remarks>
+        /// <see cref="PxrKeyboardPassthroughLevel.EnabledHandNearby"/> is a sub-state of enabled. Check
+        /// <c>level != PxrKeyboardPassthroughLevel.Disabled</c> instead of comparing against
+        /// <see cref="PxrKeyboardPassthroughLevel.Enabled"/>.
+        /// </remarks>
+        public static PxrResult GetKeyboardPassthroughLevel(
             out PxrKeyboardPassthroughLevel level)
         {
             return PXR_Plugin.MixedReality.UPxr_GetKeyboardPassthroughState(out level);
         }
 
         /// <summary>
-        /// Gets the passthrough state for a PICO keyboard.
+        /// Returns whether third-party or laptop keyboard passthrough is currently active.
         /// </summary>
-        public static PxrResult GetPicoKeyboardPassthroughState(
-            out PxrPicoKeyboardPassthroughLevel level)
+        public static bool IsKeyboardPassthroughEnabled(out PxrKeyboardPassthroughLevel level)
         {
-            return PXR_Plugin.MixedReality.UPxr_GetPicoKeyboardPassthroughState(out level);
+            return GetKeyboardPassthroughLevel(out level) == PxrResult.SUCCESS &&
+                   level != PxrKeyboardPassthroughLevel.Disabled;
         }
 
         /// <summary>

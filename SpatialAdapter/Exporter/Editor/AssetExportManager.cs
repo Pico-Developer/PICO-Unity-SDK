@@ -1,4 +1,4 @@
-﻿﻿﻿﻿using System;
+﻿﻿﻿﻿﻿﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -9,6 +9,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph;
 
 namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 {
@@ -32,8 +33,11 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         private static DateTime? lastBuildTimeStamp;
         private static string lastEnabledBuildSceneList;
         private static string currentEnabledBuildSceneList;
+        private static bool bundleDirty;
+        private static int bundledShaderGraphRevision;
 
         public static int remainingSceneCount = 0;
+        internal static bool ExportShaderGraphs => exportShaderGraphs;
 
         private class ExportDependenciesScope : IDisposable
         {
@@ -65,6 +69,17 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
             exportFormat = settings.m_Format;
             exportShaderGraphs = settings.m_exportShaderGraphs;
             exportAssetBundle = settings.m_exportAssetBundle;
+            if (exportShaderGraphs && (!exportAssetBundle || exportFormat != ExportFormat.GLB))
+                throw new BuildFailedException("Export ShaderGraphs requires GLB and Export Spatial Asset Bundle.");
+            if (exportShaderGraphs && !BundleToolExportManager.IsAvailable())
+            {
+                Debug.LogWarning("SpatialBundle is unavailable; skipping ShaderGraph export.");
+                exportShaderGraphs = false;
+            }
+
+            SharedShaderGraphExporter.Initialize(AssetExportHelpers.GetExportDirectory(), exportShaderGraphs);
+            bundleDirty = true;
+            bundledShaderGraphRevision = -1;
             
             sceneExporter = new(settings, isRunningInEditor);
             prefabExporter = new(settings);
@@ -91,6 +106,9 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         
         private static bool IsAssetDirty(string assetPath, string exportedPath, AssetType assetType)
         {
+            if (SharedShaderGraphExporter.HasMissingResources(assetPath))
+                return true;
+
             // If there is no last build timestamp, then all assets are dirty
             if (lastBuildTimeStamp == null)
             {
@@ -127,17 +145,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
         {
             ExportAllScenes(isRunningInEditor);
             ExportAllResources();
-            
-            
-            //  Clear existing Bundle files
-            DeleteExistingBundleFiles();
-            
-            //  Run Bundle Tool if enabled
-            //
-            if (exportAssetBundle)
-            {
-                ExportAssetBundle();
-            }
+            FinalizeExports();
         }
 
         private static void ExportAllResources()
@@ -237,12 +245,16 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                     isDirty = isDirty || isDependencyDirty;
                 }                
             }
+            isDirty = isDirty || SharedShaderGraphExporter.HasMissingResources(assetPath);
 
             if (isDirty && assetType != AssetType.None)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(exportedPath));
                 ++exportedAssetCount;
+                bundleDirty = true;
             }
+
+            using var sharedGraphScope = SharedShaderGraphExporter.BeginAsset(assetPath, isDirty && assetType != AssetType.Scene);
 
             // TODO: Consider using AssetDatabase.GetMainAssetTypeAtPath
             bool shouldAddToCache = false;
@@ -270,6 +282,18 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
             }
 
             return isDirty;
+        }
+
+        public static void ExportProcessedScene(Scene scene, string exportedPath, SpatialAdapterExporterSettings settings)
+        {
+            // Dirty editor scenes defer their actual export until Unity processes the build scene.
+            if (exportResultCache.ContainsKey(scene.path))
+                return;
+            using var scope = SharedShaderGraphExporter.BeginAsset(scene.path, true);
+            SpatialAdapterSceneExporter.ExportScene(scene, exportedPath, settings);
+            exportResultCache[scene.path] = true;
+            bundleDirty = true;
+            ++exportedAssetCount;
         }
 
         public static void SaveResourceData()
@@ -308,6 +332,8 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                 data.PrefabLookUps = prefabExporter.PathLookUps;
                 data.MaterialLookUps = materialExporter.PathLookUps;
                 data.ShaderGraphLookUps = shaderGraphExporter.PathLookUps;
+                if (SharedShaderGraphExporter.Enabled)
+                    data.ShaderGraphResourcePaths = SharedShaderGraphExporter.ResourcePaths;
                 data.DefaultSpatialCameraConfiguration = SpatialAdapterRuntimeSettings.GetOrCreateSettings().m_defaultSpatialCameraConfiguration;
                 return data;
             }
@@ -349,6 +375,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 
         public static void OnBuildStarted(bool isRunningInEditor)
         {
+            FinalizeExports();
             Debug.Log($"Export finished. Re-exported {exportedAssetCount} assets.");
 
             AssetExportManager.SaveResourceData();
@@ -356,12 +383,14 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 
             if (!isRunningInEditor)
             {
+                AssetExportHelpers.CleanFinalBuildDirectory();
                 AssetExportHelpers.CopyExportedAssetsToFinalBuild();
             }
         }
 
         public static void OnBuildEnded(bool isRunningInEditor, bool wasBuildSuccessful = true)
         {
+            SharedShaderGraphExporter.EndExport();
             var settings = SpatialAdapterP2DSettings.GetOrCreateSettings();
             enableLoadingFromScene = settings.m_enableLoadingFromScene;
 
@@ -392,10 +421,33 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
             }
         }
 
+        private static void FinalizeExports()
+        {
+            if (!bundleDirty && bundledShaderGraphRevision == SharedShaderGraphExporter.Revision)
+                return;
+            SharedShaderGraphExporter.UpdateShaderGraphMaterialManifest();
+            if (exportAssetBundle)
+            {
+                DeleteExistingBundleFiles();
+                ExportAssetBundle();
+            }
+            SharedShaderGraphExporter.MarkBuildSuccessful();
+            if (!bundleDirty && bundledShaderGraphRevision == SharedShaderGraphExporter.Revision)
+                return;
+            SharedShaderGraphExporter.UpdateShaderGraphMaterialManifest();
+            if (exportAssetBundle)
+            {
+                DeleteExistingBundleFiles();
+                ExportAssetBundle();
+            }
+            SharedShaderGraphExporter.MarkBuildSuccessful();
+            AssetExportHelpers.SaveBuildTimeStamp();
+            bundleDirty = false;
+            bundledShaderGraphRevision = SharedShaderGraphExporter.Revision;
+        }
+            
         private static void ExportAssetBundle()
         {
-            AssetExportHelpers.SaveBuildTimeStamp();
-            
             string bundleToolInputRoot = AssetExportHelpers.GetExportDirectory();
             string bundleToolOutputFile = Path.Join(AssetExportHelpers.GetExportDirectory(), "SpatialAssetBundle");
 
@@ -409,13 +461,11 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
                     bundleExports.Add(BundleExportFormat.usdz);
                     break;
             }
-            
             //  If exporting ShaderGraphs we also need to export .usda
             if (exportShaderGraphs)
             {
                 bundleExports.Add(BundleExportFormat.usda);
             }
-            
             
             bool bundleSuccess = BundleToolExportManager.ExportSpatialBundle(bundleToolInputRoot,
                 bundleToolOutputFile,

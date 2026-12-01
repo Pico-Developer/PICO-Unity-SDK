@@ -157,14 +157,24 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph {
         {
             // TODO revisit use of the exact texture sampling node we export to. Image vs USDUVTexture etc. etc.
             string nodeName = ShaderGraphUtil.NodeUtil.GetNodeName(shaderGraphNode, k_OutputNodeId);
-            var textureSampleNode = graph.AddNode(nodeName, MaterialXNodeType.MaterialXImage, MaterialXDataType.Vector4);
-            
-            textureSampleNode.AddPortWithValue(_defaultColorName, MaterialXDataType.Vector4, new[] { 0.0f, 0.0f, 0.0f, 0.0f });
-
             var inputSlots = new List<MaterialSlot>();
             var outputSlots = new List<MaterialSlot>();
             shaderGraphNode.GetInputSlots(inputSlots);
             shaderGraphNode.GetOutputSlots(outputSlots);
+
+            var textureSlot = inputSlots.First(slot => slot.RawDisplayName() == "Texture");
+            var textureSource = ShaderGraphUtil.SlotUtil.GetOutputSlot(textureSlot);
+            if (textureSource?.owner is Texture2DAssetNode textureAsset && textureAsset.texture == null)
+            {
+                // Unity uses white for an unassigned texture asset; there is no file connection to export.
+                var defaultSample = graph.AddNode(nodeName, MaterialXNodeType.Constant, MaterialXDataType.Vector4);
+                defaultSample.AddPortWithValue("value", MaterialXDataType.Vector4, new[] { 1f, 1f, 1f, 1f });
+                RegisterOutputPorts(shaderGraphNode, graph, stagingEdges, defaultSample, outputSlots);
+                return;
+            }
+
+            var textureSampleNode = graph.AddNode(nodeName, MaterialXNodeType.MaterialXImage, MaterialXDataType.Vector4);
+            textureSampleNode.AddPortWithValue(_defaultColorName, MaterialXDataType.Vector4, new[] { 0.0f, 0.0f, 0.0f, 0.0f });
 
             string wrapModeU = "periodic";
             string wrapModeV = "periodic";
@@ -221,6 +231,27 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph {
             {
                 if (slot.RawDisplayName() == "Sampler")
                 {
+                    continue;
+                }
+
+                if (slot is UVMaterialSlot uvSlot)
+                {
+                    // Graph UV math uses Unity's bottom-left origin. Convert only at
+                    // the image boundary, after tiling/offset or procedural UV math.
+                    var uvMultiply = graph.AddNode(
+                        ShaderGraphUtil.NodeUtil.GetNodeName(shaderGraphNode, "TextureUVMultiply"),
+                        MaterialXNodeType.Multiply, MaterialXDataType.Vector2);
+                    MaterialXGraphUtil.HandleUVSlot(uvSlot,
+                        ShaderGraphUtil.NodeUtil.GetNodeName(shaderGraphNode, "TextureUVInput"),
+                        uvMultiply.Name, "in1", graph, stagingEdges);
+                    uvMultiply.AddPortWithValue("in2", MaterialXDataType.Vector2, new[] { 1.0f, -1.0f });
+
+                    var uvAdd = graph.AddNode(
+                        ShaderGraphUtil.NodeUtil.GetNodeName(shaderGraphNode, "TextureUVAdd"),
+                        MaterialXNodeType.Add, MaterialXDataType.Vector2);
+                    graph.AddPortAndEdge(uvMultiply.Name, uvAdd.Name, "in1", MaterialXDataType.Vector2);
+                    uvAdd.AddPortWithValue("in2", MaterialXDataType.Vector2, new[] { 0.0f, 1.0f });
+                    graph.AddPortAndEdge(uvAdd.Name, textureSampleNode.Name, "texcoord", MaterialXDataType.Vector2);
                     continue;
                 }
 

@@ -34,10 +34,20 @@ namespace XR.Interactors
         InputActionReference m_SpatialPointer;
         SpatialInputState m_SpatialPointerState;
 
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            EnhancedTouchSupport.Enable();  
+        }
+
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+            EnhancedTouchSupport.Disable();
+        }
+
         protected override void Start()
         {
-            EnhancedTouchSupport.Enable();  
-
             base.Start();
 
             m_SpatialPointer.action.performed += OnWorldTouchPerformed;

@@ -83,6 +83,7 @@ namespace ByteDance.PICO.Enterprise
         {
 #if PICO_PLATFORM
 
+            ToBServiceVersionGate.Reset();
             UPxr_SetBindCallBack(new BindCallback(callback));
             tobHelper.Call("bindTobService", currentActivity);
 #endif
@@ -90,9 +91,20 @@ namespace ByteDance.PICO.Enterprise
 
         public static void UPxr_UnBindEnterpriseService()
         {
+            try
+            {
 #if PICO_PLATFORM
-                tobHelper.Call("unBindTobService");
+                if (tobHelper != null)
+                {
+                    tobHelper.Call("unBindTobService");
+                }
 #endif
+            }
+            finally
+            {
+                ToBServiceVersionGate.Reset();
+                ClearToBServiceListenerRegistries();
+            }
         }
 
         public static void GetServiceBinder()

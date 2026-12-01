@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -46,7 +47,8 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
             return graphData;
         }
 
-        internal static IReadOnlyList<string> GetUnsupportedNodes(GraphData shaderGraphData)
+        internal static IReadOnlyList<string> GetUnsupportedNodes(GraphData shaderGraphData,
+            Func<AbstractMaterialNode, string> describeNode = null)
         {
             List<string> unsupportedNodes = new();
 
@@ -54,7 +56,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
             {
                 if (!ConverterLookup.NodeCanConvert(node) && !HasValidDefinition(node))
                 {
-                    unsupportedNodes.Add(node.name);
+                    unsupportedNodes.Add(describeNode == null ? node.name : describeNode(node));
                 }
             }
 

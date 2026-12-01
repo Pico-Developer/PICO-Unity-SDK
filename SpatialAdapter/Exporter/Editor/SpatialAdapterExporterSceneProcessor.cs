@@ -1,4 +1,4 @@
-﻿using Plattar;
+using Plattar;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -37,6 +37,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
             
             // Make sure scene has been exported.
             AssetExportManager.ExportAsset(scene.path);
+            AssetExportManager.ExportProcessedScene(scene, exportedPath, settings);
             SpatialAdapterSceneExporter.ProcessScene(scene, exportedPath, settings);
 
             AssetExportManager.OnSceneProcessed();

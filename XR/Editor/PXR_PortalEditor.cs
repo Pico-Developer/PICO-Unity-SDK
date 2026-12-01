@@ -162,6 +162,12 @@ namespace ByteDance.PICO.XR.Editor
                 };
             }
 
+            if (PXR_Utils.IsPXRPluginEnabled())
+            {
+                PXR_EditorAnalytics.MarkManualMode(PXR_Settings.GetSettings()?.appMode == PXR_Settings.AppMode.Spatial
+                    ? PXR_EditorAnalytics.PicoSpatial
+                    : PXR_EditorAnalytics.PicoXR);
+            }
             PXR_Utils.UpdateSDKSymbols();
             PXR_AppLog.PXR_OnEvent(PXR_AppLog.strPortal, PXR_AppLog.strPortal_Configs_RequiredPICOXRPluginApplied);
             instance?.Repaint();
@@ -201,6 +207,10 @@ namespace ByteDance.PICO.XR.Editor
                     Debug.LogError("Failed to enable OpenXR loader. Please check Project Settings > XR Plug-in Management (Android).");
                 }
             }
+            if (PXR_Utils.IsOpenXRPluginEnabled())
+            {
+                PXR_EditorAnalytics.MarkManualMode(PXR_EditorAnalytics.UnityOpenXR);
+            }
             PXR_Utils.UpdateSDKSymbols();
             PXR_AppLog.PXR_OnEvent(PXR_AppLog.strPortal, PXR_AppLog.strPortal_Configs_RequiredPICOXRPluginApplied);
             instance?.Repaint();
@@ -229,6 +239,7 @@ namespace ByteDance.PICO.XR.Editor
             }
 
             settings.appMode = PXR_Settings.AppMode.Spatial;
+            PXR_EditorAnalytics.MarkManualMode(PXR_EditorAnalytics.PicoSpatial);
             EditorUtility.SetDirty(settings);
 
             PXR_ProjectSetting.GetProjectConfig().isSpatialAdapter = true;
@@ -260,6 +271,7 @@ namespace ByteDance.PICO.XR.Editor
             }
 
             settings.appMode = PXR_Settings.AppMode.XR;
+            PXR_EditorAnalytics.MarkManualMode(PXR_EditorAnalytics.PicoXR);
             EditorUtility.SetDirty(settings);
 
             PXR_ProjectSetting.GetProjectConfig().isSpatialAdapter = false;

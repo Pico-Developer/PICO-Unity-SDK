@@ -65,7 +65,7 @@ namespace ByteDance.PICO.XR.Editor
 
         static void DoInterestingStuff()
         {
-            PXR_AppLog.PXR_OnEvent(PXR_AppLog.strBuildingBlocks, PXR_AppLog.strBuildingBlocks_PICOVideoSeethroughEffect);
+            PXR_AppLog.PXR_OnPanelClick("spatial", PXR_AppLog.strBuildingBlocks, k_Id);
 
             var existingVolumeSpace = PXR_Utils.FindComponentsInScene<Transform>()
                 .Where(t => t.name == PXR_BuildingBlocksSpatialCameraForStageSpace.k_BuildingBlocksGOName && t.gameObject.activeSelf).ToList();
@@ -139,7 +139,7 @@ namespace ByteDance.PICO.XR.Editor
 
         static void DoInterestingStuff()
         {
-            PXR_AppLog.PXR_OnEvent(PXR_AppLog.strBuildingBlocks, PXR_AppLog.strBuildingBlocks_PICOVideoSeethroughEffect);
+            PXR_AppLog.PXR_OnPanelClick("spatial", PXR_AppLog.strBuildingBlocks, k_Id);
 
             var existingStageSpace = PXR_Utils.FindComponentsInScene<Transform>()
                 .Where(t => t.name == PXR_BuildingBlocksSpatialCameraForVolumeSpace.k_BuildingBlocksGOName && t.gameObject.activeSelf).ToList();
@@ -220,7 +220,7 @@ namespace ByteDance.PICO.XR.Editor
                 return;
             }
 
-            PXR_AppLog.PXR_OnEvent(PXR_AppLog.strBuildingBlocks, PXR_AppLog.strBuildingBlocks_PICOVideoSeethroughEffect);
+            PXR_AppLog.PXR_OnPanelClick("spatial", PXR_AppLog.strBuildingBlocks, k_Id);
 
             if (selectedObject.GetComponent<PieceSelectionBehavior>() == null)
             {

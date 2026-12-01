@@ -71,6 +71,10 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 								new GUIContent("Auto Add UI Hover Effect"));
 							EditorGUILayout.PropertyField(runtimeSettings.FindProperty("m_enableDynamicLights"),
 								new GUIContent("Enable Dynamic Lights"));
+                                                        EditorGUILayout.PropertyField(runtimeSettings.FindProperty("m_sharedSpaceLumenScale"),
+                                                                new GUIContent("Shared Space Lumen Scale"));
+                                                        EditorGUILayout.PropertyField(runtimeSettings.FindProperty("m_fullspaceLumenScale"),
+                                                                new GUIContent("Fullspace Lumen Scale"));
 						}
 
 						EditorGUILayout.Space();

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization.Formatters.Binary;
 using System.Text;
@@ -36,6 +36,13 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
         }
 
         internal bool HasNode(string name) => _nodeDataLookup.ContainsKey(name);
+
+        internal void RemoveNode(string name)
+        {
+            _nodeDataLookup.Remove(name);
+            InputNodeNames.Remove(name);
+            SystemInputNodeNames.Remove(name);
+        }
 
         internal bool GetOrAddNode(string name, string nodeType, MaterialXDataType dataType, out MaterialXNodeData node)
         {

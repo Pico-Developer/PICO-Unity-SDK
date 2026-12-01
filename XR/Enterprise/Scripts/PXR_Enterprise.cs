@@ -25,7 +25,7 @@ namespace ByteDance.PICO.Enterprise
      * Enterprise APIs are only supported by enterprise devices, including PICO Neo2, Neo2 Eye, Neo3 Pro, Neo3 Pro Eye, G2 4K/4K E/4K Plus (system version 4.0.3 or later), and PICO 4 Enterprise.
      * Do not use them on consumer devices.
      */
-    public class PXR_Enterprise
+    public partial class PXR_Enterprise
     {
         /// <summary>
         /// Initializes the enterprise service for a specified object. Must be called before calling other enterprise APIs.

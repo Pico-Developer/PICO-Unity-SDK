@@ -15,7 +15,11 @@ namespace ByteDance.PICO.XR.Editor
         public static int productLineID = 843;
 
 
+        // Retained for source compatibility only; new panel events use strPanelClick.
         public static string strXRSDK = "unity_xr_sdk";
+        public const string strPanelClick = "unity_panel_click";
+        public const string strSessionStart = "unity_session_start";
+        public const string strProjectConfigUpdate = "project_config_update";
         public static string strOpenXRSDK = "unity_openxr_sdk";
         #region Portal
         public static string strPortal = "portal"; // param
@@ -183,84 +187,146 @@ namespace ByteDance.PICO.XR.Editor
         #endregion
 
 
-        private static bool isInited = false;
+        private static bool isInited;
         private static void TryInitAppLog()
         {
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
             if (isInited)
             {
                 return;
             }
-            isInited = true;
 
-            Debug.Log($"TryInitAppLog ");
-            AppLog_init("722442", "PICO_UnitySDK");
+            AppLog_init(APPID.ToString(), APPName);
+            // A missing native library must not permanently suppress initialization retries.
+            isInited = true;
 #endif
         }
 
-        /// <summary>
-        /// Call the buried point collection wherever it is required, and pass in the name and parameters of the buried point (in a dictionary structure). 
-        /// </summary>
-        /// <param name="eventName"></param>
-        /// <param name="properties"></param>
+        /// <summary>Maps legacy panel callers onto the unified panel/page event.</summary>
         public static void PXR_OnEvent(string param, string value)
         {
-#if UNITY_EDITOR_WIN
-            if (PXR_ProjectSetting.GetProjectConfig().isDataCollectionDisabled)
+            PXR_OnPanelClick("xr", GetPanelPage(param), param, value);
+        }
+
+        public static void PXR_OnPanelClick(string panel, string page, string action = null)
+        {
+            PXR_OnPanelClick(panel, page, string.IsNullOrEmpty(action) ? null : "action", action);
+        }
+
+        private static void PXR_OnPanelClick(string panel, string page, string legacyParam, string value)
+        {
+            if (!IsDataCollectionEnabled())
             {
                 return;
             }
-            //Debug.Log($"PXR_OnEvent eventName:{strXRSDK}, param:{param}, value:{value}");
+
             try
             {
-                var contentData = new JsonData()
+                var properties = PXR_EditorAnalytics.GetPanelProperties(panel, page);
+                // Preserve button detail in one action dimension instead of parallel page markers.
+                if (!string.IsNullOrEmpty(legacyParam))
                 {
-                    [param] = value,
-
-                };
-                TryInitAppLog();
-                AppLog_onEvent(strXRSDK, contentData.ToJson());
+                    properties["action"] = value;
+                }
+                PXR_OnEvent(strPanelClick, properties);
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                //Debug.LogError($"PXR_OnEvent param:{param}, value={value}, e={e}.");
+                // Package/settings discovery is best-effort too.
             }
+        }
+
+        private static string GetPanelPage(string param)
+        {
+            return param == strPortal || param == strBuildingBlocks || param == strProjectValidation
+                ? param
+                : "other";
+        }
+
+        public static void PXR_OnEvent(string eventName, string param, string value = "1")
+        {
+            if (eventName == strXRSDK || eventName == strOpenXRSDK)
+            {
+                PXR_OnPanelClick("xr", GetPanelPage(param), param, value);
+                return;
+            }
+
+            PXR_OnEvent(eventName, new Dictionary<string, string> { [param] = value });
+        }
+
+        /// <summary>Sends non-panel events with their supplied properties unchanged.</summary>
+        public static void PXR_OnEvent(string eventName, Dictionary<string, string> properties)
+        {
+            try
+            {
+                if (eventName == strXRSDK || eventName == strOpenXRSDK)
+                {
+                    foreach (var property in properties)
+                    {
+                        PXR_OnPanelClick("xr", GetPanelPage(property.Key), property.Key, property.Value);
+                    }
+                    return;
+                }
+                TrySendEvent(eventName, new Dictionary<string, string>(properties));
+            }
+            catch (Exception)
+            {
+                // Do not propagate analytics errors to callers.
+            }
+        }
+
+        internal static bool IsDataCollectionEnabled()
+        {
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
+            // Reading telemetry must not create/dirty a project settings asset.
+            var config = Resources.Load<PXR_ProjectSetting>("PXR_ProjectSetting");
+            return !Application.isBatchMode && (config == null || !config.isDataCollectionDisabled);
+#else
+            return false;
 #endif
         }
 
-        /// <summary>
-        /// Call the buried point collection wherever it is required, and pass in the name and parameters of the buried point (in a dictionary structure). 
-        /// </summary>
-        /// <param name="eventName"></param>
-        /// <param name="properties"></param>
-        public static void PXR_OnEvent(string eventName, string param, string value = "1")
+        internal static Func<string, string, bool> EventSender = SendNativeEvent;
+
+        private static bool SendNativeEvent(string eventName, string json)
         {
-#if UNITY_EDITOR_WIN
-            if (PXR_ProjectSetting.GetProjectConfig().isDataCollectionDisabled)
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
+            TryInitAppLog();
+            AppLog_onEvent(eventName, json);
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        internal static bool TrySendEvent(string eventName, Dictionary<string, string> properties)
+        {
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
+            if (!IsDataCollectionEnabled())
             {
-                return;
+                return false;
             }
-            //Debug.Log($"PXR_OnEvent eventName:{eventName}, param:{param}, value:{value}");
+
             try
             {
-                var contentData = new JsonData()
+                var contentData = new JsonData();
+                foreach (var property in properties)
                 {
-                    [param] = value,
-
-                };
-                TryInitAppLog();
-                AppLog_onEvent(eventName, contentData.ToJson());
+                    contentData[property.Key] = property.Value;
+                }
+                return EventSender(eventName, contentData.ToJson());
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                //Debug.LogError($"PXR_OnEvent param:{param}, value={value}, e={e}.");
+                // Analytics is best-effort and must never interrupt editor workflows.
             }
 #endif
+            return false;
         }
 
         public static void PXR_SetLogEnabled(bool enable)
         {
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
             Debug.Log($"PXR_SetLogEnabled start enable={enable}");
             if (enable)
             {
@@ -275,7 +341,7 @@ namespace ByteDance.PICO.XR.Editor
 
         public static void PXR_AppLogDestroy(DestroyCallback observer)
         {
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
             AppLog_destroy(observer);
 #endif
         }

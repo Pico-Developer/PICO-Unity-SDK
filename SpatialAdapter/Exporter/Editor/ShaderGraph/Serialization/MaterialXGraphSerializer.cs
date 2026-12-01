@@ -203,7 +203,8 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
             _stringBuilder.AppendLine("");
         }
 
-        private MaterialXPortData GetOverrideInputPort(MaterialXNodeData input)
+        internal static MaterialXPortData GetOverrideInputPort(
+            MaterialXGraphData graph, MaterialXNodeData input, Material overrideMaterial, bool registerTexture = true)
         {
             if (input.DataType == MaterialXDataType.Filename || input.DataType == MaterialXDataType.String)
             {
@@ -214,15 +215,16 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
                     var texture = overrideMaterial.GetTexture(input.Name);
                     if (texture != null)
                     {
-                        _graph.RegisterTexture(texture);
-                        newStringValue = ConverterUtil.GetExportedTextureReferencePath(_graph.FilePath, texture) ?? newStringValue;
+                        if (registerTexture)
+                            graph.RegisterTexture(texture);
+                        newStringValue = ConverterUtil.GetExportedTextureReferencePath(graph.FilePath, texture) ?? newStringValue;
                     }
                 }
 
                 return new MaterialXPortData(input.Name, input.DataType, newStringValue);
             }
 
-            object newValue = input.GetPort("value").ByteValue;
+            object newValue = input.GetPort("value").Value;
             if (overrideMaterial.HasProperty(input.Name))
             {
                 var shaderType = MaterialXDataTypeExtensions.ToUnityShaderPropertyType(input.DataType);
@@ -273,7 +275,7 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
             
             
             //  Override input port with material-specified value if it exists.
-            var newInputPort = (overrideMaterial != null) ? GetOverrideInputPort(inputNode) 
+            var newInputPort = (overrideMaterial != null) ? GetOverrideInputPort(_graph, inputNode, overrideMaterial)
                 : inputNode.GetPort("value");
 
             // Currently, filenames are always textures. The texture may have been specified

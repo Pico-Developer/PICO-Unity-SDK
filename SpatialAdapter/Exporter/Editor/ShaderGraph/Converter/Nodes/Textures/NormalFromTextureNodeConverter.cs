@@ -181,6 +181,18 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor.ShaderGraph
             var strengthSlot = ShaderGraphUtil.SlotUtil.GetSlotByName(shaderGraphNode, "Strength");
             var outputSlot = ShaderGraphUtil.SlotUtil.GetPrimaryOutputSlot(shaderGraphNode);
 
+            var textureSource = ShaderGraphUtil.SlotUtil.GetOutputSlot(textureSlot);
+            if (textureSource?.owner is Texture2DAssetNode textureAsset && textureAsset.texture == null)
+            {
+                // A constant white height texture has no slope, so its generated normal is flat.
+                var defaultNormal = graph.AddNode(
+                    ShaderGraphUtil.NodeUtil.GetNodeName(shaderGraphNode, "NormalFromTextureDefault"),
+                    MaterialXNodeType.Constant, MaterialXDataType.Vector3);
+                defaultNormal.AddPortWithValue("value", MaterialXDataType.Vector3, new[] { 0f, 0f, 1f });
+                stagingEdges.AddPort(outputSlot.slotReference, defaultNormal.Name);
+                return;
+            }
+
             var inputSlots = new List<MaterialSlot>();
             shaderGraphNode.GetInputSlots(inputSlots);
 

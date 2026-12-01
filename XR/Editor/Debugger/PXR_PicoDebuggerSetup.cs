@@ -45,13 +45,17 @@ namespace ByteDance.PICO.Debugger
                     Debug.LogError("PXR_PicoDebuggerSO asset is missing or corrupted,Please reset settings");
                     return;
                 }
-                if(AssetDatabase.LoadAssetAtPath<InputActionAsset>(targetInputSystemSettingsPath) == null)
+                var inputActionAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(targetInputSystemSettingsPath);
+                if(inputActionAsset == null)
                 {
                     Debug.LogError("PXR_InputActionAsset asset is missing or corrupted,Please reset settings");
                     return;
                 }
-                so.inputActionAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(targetInputSystemSettingsPath);
-                AssetDatabase.SaveAssets();
+                if(so.inputActionAsset != inputActionAsset)
+                {
+                    so.inputActionAsset = inputActionAsset;
+                    AssetDatabase.SaveAssets();
+                }
                 if(so.version != PXR_DebuggerConst.version)
                 {
                     Debug.Log("PicoDebuggerSO Version Update,Please reset settings");
@@ -62,7 +66,9 @@ namespace ByteDance.PICO.Debugger
                         File.Delete(targetEntryPath);
                     }
                     File.Delete(currentSoPath);
+                    return;
                 }
+                EditorApplication.update -= Init_PXR_PicoDebuggerSetup;
             }
         }
         static void CreateResource<T>(string targetPath,string currentPath) where T : Object{

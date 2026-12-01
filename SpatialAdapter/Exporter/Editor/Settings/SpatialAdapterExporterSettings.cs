@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -26,12 +26,12 @@ namespace ByteDance.PICO.SpatialAdapter.Exporter.Editor
 		internal bool m_exportMaterials = true;
 
 		[SerializeField]
-		[Tooltip("Whether to export shader graphs, notice ShaderGraph is partially supported at this time")]
-		internal bool m_exportShaderGraphs = false;
+		[Tooltip("Export ShaderGraphs once with lightweight per-material overrides. Requires GLB, Spatial Asset Bundle, and a matching backend/server. PNG, JPEG and KTX texture overrides are supported.")]
+		internal bool m_exportShaderGraphs = true;
 		
 		[SerializeField]
 		[Tooltip("Create Spatial Asset Bundle from exported files.")]
-		internal bool m_exportAssetBundle = false;
+		internal bool m_exportAssetBundle = true;
 
 		internal static SpatialAdapterExporterSettings GetOrCreateSettings()
 		{

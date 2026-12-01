@@ -382,7 +382,7 @@ namespace ByteDance.PICO.XR.Editor
             return;
 #endif
             doc.InsertAttributeInTargetTag(metaDataTagPath,new Dictionary<string, string>{{"name","pvr.app.type"}},new Dictionary<string, string>{{"value","vr"}});
-            doc.InsertAttributeInTargetTag(metaDataTagPath,new Dictionary<string, string>{{"name","pxr.sdk.version_code"}},new Dictionary<string, string>{{"value", "6020"}});
+            doc.InsertAttributeInTargetTag(metaDataTagPath,new Dictionary<string, string>{{"name","pxr.sdk.version_code"}},new Dictionary<string, string>{{"value", "6032"}});
             doc.InsertAttributeInTargetTag(applicationTagPath,null, new Dictionary<string, string>() {{"requestLegacyExternalStorage", "true"}});
 #if ENABLE_PICO_OPENXR_SDK
             doc.InsertAttributeInTargetTag(metaDataTagPath,new Dictionary<string, string>{{"name","use.pxr.sdk"}},new Dictionary<string, string>{{"value", "2"}});
@@ -608,7 +608,8 @@ namespace ByteDance.PICO.XR.Editor
             bool objectTrackingEnabled = PXR_ProjectSetting.GetProjectConfig().objectTracking;
             doc.InsertAttributeInTargetTag(metaDataTagPath, new Dictionary<string, string> { { "name", "enable_dynamic_object_tracking" } }, new Dictionary<string, string> { { "value", objectTrackingEnabled ? "1" : "0" } });
             doc.ApplyImageTrackingMetadata(PXR_ProjectSetting.GetProjectConfig().imageTracking);
-            doc.RemoveAttributeInTargetTag(metaDataTagPath, new Dictionary<string, string> { { "name", "enable_keyboard_passthrough" } });
+            bool keyboardPassthroughEnabled = PXR_ProjectSetting.GetProjectConfig().keyboardPassthrough;
+            doc.InsertAttributeInTargetTag(metaDataTagPath, new Dictionary<string, string> { { "name", "enable_keyboard_passthrough" } }, new Dictionary<string, string> { { "value", keyboardPassthroughEnabled ? "1" : "0" } });
             doc.RemoveAttributeInTargetTag(metaDataTagPath, new Dictionary<string, string> { { "name", "enable_environment_passthrough_preference" } });
             doc.InsertAttributeInTargetTag(metaDataTagPath, new Dictionary<string, string> { { "name", "pvr.SuperResolution" } }, new Dictionary<string, string> { { "value", PXR_ProjectSetting.GetProjectConfig().superResolution ? "1" : "0" } });
             doc.InsertAttributeInTargetTag(metaDataTagPath, new Dictionary<string, string> { { "name", "pvr.NormalSharpening" } }, new Dictionary<string, string> { { "value", PXR_ProjectSetting.GetProjectConfig().normalSharpening ? "1" : "0" } });

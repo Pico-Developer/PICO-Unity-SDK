@@ -168,11 +168,12 @@ namespace ByteDance.PICO.IconConfigurator.Editor
 
     public sealed class AiSplitHttpResponse
     {
-        public AiSplitHttpResponse(int statusCode, byte[] bodyBytes, bool isCompressed)
+        public AiSplitHttpResponse(int statusCode, byte[] bodyBytes, bool isCompressed, string logId)
         {
             StatusCode = statusCode;
             BodyBytes = bodyBytes ?? Array.Empty<byte>();
             IsCompressed = isCompressed;
+            LogId = logId ?? string.Empty;
         }
 
         public int StatusCode { get; }
@@ -180,6 +181,8 @@ namespace ByteDance.PICO.IconConfigurator.Editor
         public byte[] BodyBytes { get; }
 
         public bool IsCompressed { get; }
+
+        public string LogId { get; }
 
         public bool IsSuccessStatusCode => StatusCode == 0 || (StatusCode >= 200 && StatusCode < 300);
 
@@ -252,7 +255,22 @@ namespace ByteDance.PICO.IconConfigurator.Editor
         {
             using Stream responseStream = response.GetResponseStream();
             byte[] bytes = ReadAllBytes(responseStream, response.ContentEncoding);
-            return new AiSplitHttpResponse((int)response.StatusCode, bytes, false);
+            return new AiSplitHttpResponse((int)response.StatusCode, bytes, false, ReadLogId(response));
+        }
+
+        private static string ReadLogId(HttpWebResponse response)
+        {
+            string[] headerNames = { "X-Tt-Logid", "X-Tt-Traceid", "X-Request-Id" };
+            for (int i = 0; i < headerNames.Length; i++)
+            {
+                string value = response.Headers[headerNames[i]];
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value.Trim();
+                }
+            }
+
+            return string.Empty;
         }
 
         private static byte[] ReadAllBytes(Stream stream, string contentEncoding)
@@ -511,6 +529,7 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             Action<IconAiSplitResult, string, string> onSuccess,
             Action<string> onError)
         {
+            DateTime generationStartedAt = m_clock.UtcNow;
             try
             {
                 AiSplitDownloadedResult downloadedResult = GenerateInternal(
@@ -535,6 +554,10 @@ namespace ByteDance.PICO.IconConfigurator.Editor
 
                         IconAiSplitResult result = CreateResult(configGuid, downloadedResult);
                         onProgress?.Invoke(1f);
+                        TimeSpan totalElapsed = m_clock.UtcNow - generationStartedAt;
+                        Debug.Log("[IconConfigurator] AI Split generation completed. task_id="
+                            + downloadedResult.TaskId
+                            + ", total_elapsed=" + totalElapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "s");
                         onSuccess?.Invoke(result, result.RequestId, result.GeneratedAt);
                         FinishRunningState();
                     }
@@ -543,10 +566,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                         FinishError(onError, exception.Message);
                     }
                 });
-            }
-            catch (TimeoutException exception)
-            {
-                PostError(onError, exception.Message);
             }
             catch (OperationCanceledException)
             {
@@ -582,10 +601,15 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             AiSplitGenerateResponseDto generateResponse = PostJson<AiSplitGenerateResponseDto>(
                 loadResult,
                 loadResult.Config.Api.GeneratePath,
-                generateBody);
+                generateBody,
+                out string generateLogId);
             if (generateResponse.code != 0)
             {
-                throw new InvalidOperationException(CreateServiceError("sdf/gen", generateResponse.code, generateResponse.ErrorMessage));
+                throw new InvalidOperationException(CreateServiceError(
+                    "sdf/gen",
+                    generateResponse.code,
+                    generateResponse.ErrorMessage,
+                    generateLogId));
             }
 
             string taskId = generateResponse.data?.task_id ?? string.Empty;
@@ -595,35 +619,24 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             }
 
             Debug.Log("[IconConfigurator] AI Split task started; polling result. task_id="
-                + taskId + ", transport=" + requestTransport);
+                + taskId + ", transport=" + requestTransport + AppendLogId(generateLogId));
 
             DateTime startedAt = m_clock.UtcNow;
             int processingPollCount = 0;
             int lastReportedProgress = 0;
             int lastLoggedProgress = -1;
-            string lastInfoRequestId = string.Empty;
-            int totalTimeoutSeconds = loadResult.Config.Timeouts.TotalTimeoutSeconds;
+            string lastInfoLogId = string.Empty;
             while (true)
             {
                 ThrowIfCancelled();
                 TimeSpan elapsed = m_clock.UtcNow - startedAt;
-                if (processingPollCount > 0
-                    && elapsed >= TimeSpan.FromSeconds(totalTimeoutSeconds))
-                {
-                    throw new TimeoutException(CreateTimeoutError(
-                        taskId,
-                        elapsed,
-                        totalTimeoutSeconds,
-                        lastReportedProgress,
-                        processingPollCount,
-                        lastInfoRequestId));
-                }
 
                 AiSplitInfoResponseDto infoResponse = PostJson<AiSplitInfoResponseDto>(
                     loadResult,
                     loadResult.Config.Api.InfoPath,
-                    CreateInfoBody(appId, deviceId, signature, taskId));
-                lastInfoRequestId = FirstNonEmpty(infoResponse.request_id, lastInfoRequestId);
+                    CreateInfoBody(appId, deviceId, signature, taskId),
+                    out string infoLogId);
+                lastInfoLogId = FirstNonEmpty(infoLogId, lastInfoLogId);
 
                 if (infoResponse.code == 0)
                 {
@@ -634,7 +647,11 @@ namespace ByteDance.PICO.IconConfigurator.Editor
 
                 if (infoResponse.code != ProcessingCode)
                 {
-                    throw new InvalidOperationException(CreateServiceError("sdf/info", infoResponse.code, infoResponse.ErrorMessage));
+                    throw new InvalidOperationException(CreateServiceError(
+                        "sdf/info",
+                        infoResponse.code,
+                        infoResponse.ErrorMessage,
+                        infoLogId));
                 }
 
                 processingPollCount++;
@@ -645,7 +662,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                     Debug.Log(CreateProcessingLog(
                         taskId,
                         elapsed,
-                        totalTimeoutSeconds,
                         lastReportedProgress,
                         processingPollCount));
                     lastLoggedProgress = lastReportedProgress;
@@ -653,17 +669,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
 
                 onProgress?.Invoke(GetProcessingProgress(lastReportedProgress, processingPollCount));
                 ThrowIfCancelled();
-
-                if (elapsed >= TimeSpan.FromSeconds(totalTimeoutSeconds))
-                {
-                    throw new TimeoutException(CreateTimeoutError(
-                        taskId,
-                        elapsed,
-                        totalTimeoutSeconds,
-                        lastReportedProgress,
-                        processingPollCount,
-                        lastInfoRequestId));
-                }
 
                 m_delay.Delay(TimeSpan.FromSeconds(Math.Max(0, loadResult.Config.Timeouts.PollIntervalSeconds)));
             }
@@ -697,7 +702,7 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             m_cancelRequested = false;
         }
 
-        private T PostJson<T>(AiSplitTccLoadResult loadResult, string path, string body)
+        private T PostJson<T>(AiSplitTccLoadResult loadResult, string path, string body, out string logId)
         {
             AiSplitHttpRequest request = new AiSplitHttpRequest
             {
@@ -708,10 +713,13 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 Headers = CreateHeaders(loadResult.SelectedRegion),
             };
 
+            logId = string.Empty;
             AiSplitHttpResponse response = m_httpClient.Post(request);
+            logId = response.LogId;
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException("AI Split HTTP " + response.StatusCode + ": " + response.BodyString);
+                throw new InvalidOperationException(
+                    "AI Split HTTP " + response.StatusCode + ": " + response.BodyString + AppendLogId(logId));
             }
 
             T parsed = JsonUtility.FromJson<T>(response.BodyString);
@@ -759,13 +767,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 return CreateGenerateBodyWithImageUrl(appId, deviceId, signature, uploadResult.PublicUrl);
             }
 
-            if (TryUploadViaService(loadResult, preparedImage, appId, deviceId, signature, out string uploadedImageUrl))
-            {
-                onProgress?.Invoke(0.15f);
-                requestTransport = "ImageUrl";
-                return CreateGenerateBodyWithImageUrl(appId, deviceId, signature, uploadedImageUrl);
-            }
-
             onProgress?.Invoke(0.15f);
             requestTransport = "Base64";
             return CreateGenerateBodyWithImageBase64(
@@ -773,52 +774,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 deviceId,
                 signature,
                 Convert.ToBase64String(preparedImage.PngBytes ?? Array.Empty<byte>()));
-        }
-
-        private bool TryUploadViaService(
-            AiSplitTccLoadResult loadResult,
-            AiSplitPreparedImage preparedImage,
-            string appId,
-            string deviceId,
-            string signature,
-            out string uploadedImageUrl)
-        {
-            uploadedImageUrl = string.Empty;
-            try
-            {
-                AiSplitUploadResponseDto response = PostJson<AiSplitUploadResponseDto>(
-                    loadResult,
-                    CreateUploadPath(loadResult.Config.Api.GeneratePath),
-                    CreateUploadBody(
-                        appId,
-                        deviceId,
-                        signature,
-                        preparedImage.FileName,
-                        Convert.ToBase64String(preparedImage.PngBytes ?? Array.Empty<byte>())));
-                if (response.code != 0)
-                {
-                    return false;
-                }
-
-                uploadedImageUrl = NormalizeServiceUrl(
-                    FirstNonEmpty(
-                        response.data?.image_url,
-                        response.data?.imageUrl,
-                        response.data?.url,
-                        response.data?.public_url,
-                        response.data?.publicUrl,
-                        response.data?.download_url,
-                        response.data?.downloadUrl,
-                        response.data?.file_url,
-                        response.data?.fileUrl));
-                return !string.IsNullOrWhiteSpace(uploadedImageUrl);
-            }
-            catch (InvalidOperationException exception)
-            {
-                Debug.Log("[IconConfigurator] AI Split upload endpoint is unavailable; continuing with Base64 generation request. Upload error: "
-                    + exception.Message);
-                return false;
-            }
         }
 
         private AiSplitDownloadedResult DownloadResultAssets(
@@ -1023,7 +978,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
         private static string CreateProcessingLog(
             string taskId,
             TimeSpan elapsed,
-            int timeoutSeconds,
             int lastReportedProgress,
             int processingPollCount)
         {
@@ -1031,29 +985,7 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 + (string.IsNullOrWhiteSpace(taskId) ? "unknown" : taskId)
                 + ", progress=" + FormatProgressText(lastReportedProgress)
                 + ", polls=" + processingPollCount
-                + ", elapsed=" + FormatElapsedSeconds(elapsed) + "s/" + timeoutSeconds + "s";
-        }
-
-        private static string CreateTimeoutError(
-            string taskId,
-            TimeSpan elapsed,
-            int timeoutSeconds,
-            int lastReportedProgress,
-            int processingPollCount,
-            string lastInfoRequestId)
-        {
-            string message = "AI Split generation timed out after " + FormatElapsedSeconds(elapsed)
-                + "s (timeout limit " + timeoutSeconds
-                + "s, task_id=" + (string.IsNullOrWhiteSpace(taskId) ? "unknown" : taskId)
-                + ", last_progress=" + FormatProgressText(lastReportedProgress)
-                + ", polls=" + processingPollCount;
-
-            if (!string.IsNullOrWhiteSpace(lastInfoRequestId))
-            {
-                message += ", last_request_id=" + lastInfoRequestId;
-            }
-
-            return message + ").";
+                + ", elapsed=" + FormatElapsedSeconds(elapsed) + "s";
         }
 
         private static int FormatElapsedSeconds(TimeSpan elapsed)
@@ -1222,25 +1154,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 && !string.IsNullOrWhiteSpace(config.PublicBaseUrl);
         }
 
-        private static string CreateUploadPath(string generatePath)
-        {
-            const string GenSuffix = "/sdf/gen";
-            if (!string.IsNullOrWhiteSpace(generatePath)
-                && generatePath.EndsWith(GenSuffix, StringComparison.OrdinalIgnoreCase))
-            {
-                return generatePath.Substring(0, generatePath.Length - GenSuffix.Length) + "/sdf/upload";
-            }
-
-            const string SimpleGenSuffix = "/gen";
-            if (!string.IsNullOrWhiteSpace(generatePath)
-                && generatePath.EndsWith(SimpleGenSuffix, StringComparison.OrdinalIgnoreCase))
-            {
-                return generatePath.Substring(0, generatePath.Length - SimpleGenSuffix.Length) + "/upload";
-            }
-
-            return "/sdf/upload";
-        }
-
         private static string CreateGenerateBodyWithImageUrl(string appId, string deviceId, string signature, string imageUrl)
         {
             return "{"
@@ -1257,17 +1170,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
                 + "\"app_id\":" + ToJsonInt64Literal(appId) + ","
                 + "\"device_id\":" + ToJsonInt64Literal(deviceId) + ","
                 + "\"signature\":\"" + EscapeJson(signature) + "\","
-                + "\"img_bytes\":\"" + EscapeJson(imageBase64) + "\""
-                + "}";
-        }
-
-        private static string CreateUploadBody(string appId, string deviceId, string signature, string fileName, string imageBase64)
-        {
-            return "{"
-                + "\"app_id\":" + ToJsonInt64Literal(appId) + ","
-                + "\"device_id\":" + ToJsonInt64Literal(deviceId) + ","
-                + "\"signature\":\"" + EscapeJson(signature) + "\","
-                + "\"file_name\":\"" + EscapeJson(fileName) + "\","
                 + "\"img_bytes\":\"" + EscapeJson(imageBase64) + "\""
                 + "}";
         }
@@ -1329,19 +1231,14 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             return string.Empty;
         }
 
-        private static string NormalizeServiceUrl(string value)
+        private static string CreateServiceError(string endpoint, int code, string message, string logId)
         {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return string.Empty;
-            }
-
-            return value.Trim().Trim('`').Trim();
+            return "AI Split " + endpoint + " failed with code " + code + ": " + (message ?? string.Empty) + AppendLogId(logId);
         }
 
-        private static string CreateServiceError(string endpoint, int code, string message)
+        private static string AppendLogId(string logId)
         {
-            return "AI Split " + endpoint + " failed with code " + code + ": " + (message ?? string.Empty);
+            return string.IsNullOrWhiteSpace(logId) ? string.Empty : ", logid=" + logId;
         }
 
         [Serializable]
@@ -1354,29 +1251,6 @@ namespace ByteDance.PICO.IconConfigurator.Editor
             public AiSplitGenerateDataDto data;
 
             public string ErrorMessage => FirstNonEmpty(message, msg);
-        }
-
-        [Serializable]
-        private sealed class AiSplitUploadResponseDto
-        {
-            public int code;
-            public string message;
-            public string msg;
-            public AiSplitUploadDataDto data;
-        }
-
-        [Serializable]
-        private sealed class AiSplitUploadDataDto
-        {
-            public string image_url;
-            public string imageUrl;
-            public string url;
-            public string public_url;
-            public string publicUrl;
-            public string download_url;
-            public string downloadUrl;
-            public string file_url;
-            public string fileUrl;
         }
 
         [Serializable]

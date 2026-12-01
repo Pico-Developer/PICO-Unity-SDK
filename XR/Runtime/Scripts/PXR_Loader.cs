@@ -594,34 +594,13 @@ namespace ByteDance.PICO.XR
 #if UNITY_6000_0_OR_NEWER && ENABLE_PICO_XR_SDK
             PXR_SrpFoveationRendering.TryReapplyLastRequestedState();
 #endif
-#if ENABLE_PICO_XR_SDK
-            ApplyKeyboardPassthroughPreferenceIfNeeded(true);
-#endif
+            // Keyboard passthrough is not enabled on startup: the developer option only
+            // declares the capability, and applications switch it on themselves through
+            // the runtime control API when they need it.
 
             return true;
 #endif
         }
-
-#if ENABLE_PICO_XR_SDK
-        private PxrResult ApplyKeyboardPassthroughPreferenceIfNeeded(bool enabled)
-        {
-            if (enabled && !PXR_ProjectSetting.GetProjectConfig().keyboardPassthrough)
-            {
-                return PxrResult.SUCCESS;
-            }
-
-            var result = PXR_MixedReality.SetEnvironmentPassthroughPreference(
-                PxrEnvironmentPassthroughType.Keyboard,
-                enabled);
-            if (result != PxrResult.SUCCESS)
-            {
-                Debug.LogWarning(
-                    $"{TAG} SetEnvironmentPassthroughPreference Keyboard={enabled} Failed:{result}");
-            }
-
-            return result;
-        }
-#endif
 
         public override bool Stop()
         {
@@ -913,7 +892,9 @@ namespace ByteDance.PICO.XR
                 case XrStructureType.XR_TYPE_EVENT_LOG_LEVEL_CHANGE:
                     status = BitConverter.ToInt32(eventDB.data, 4);
                     PLog.logLevel = (PLog.LogLevel)status;
-                    PLog.d(TAG, $"SDKLoglevelChanged logLevel ={status}");
+                    // Android broadcasts can invoke this callback off the Unity main thread.
+                    // Do not read Time.frameCount while logging the new level.
+                    PLog.d(TAG, $"SDKLoglevelChanged logLevel ={status}", false);
                     break;
                 case XrStructureType.XR_TYPE_EVENT_DATA_USER_PRESENCE_CHANGED_EXT:
                     bool isUserPresent = BitConverter.ToBoolean(eventDB.data, 8);
@@ -942,7 +923,6 @@ namespace ByteDance.PICO.XR
                 case XrStructureType.XR_TYPE_EVENT_DATA_SENSE_DATA_UPDATED:
                 case XrStructureType.XR_TYPE_EVENT_DATA_AUTO_SCENE_CAPTURE_UPDATE_PICO:
                 case XrStructureType.XR_TYPE_EVENT_DATA_KEYBOARD_PASSTHROUGH_STATE_CHANGED_PICO:
-                case XrStructureType.XR_TYPE_EVENT_DATA_PICO_KEYBOARD_PASSTHROUGH_STATE_CHANGED_PICO:
                 {
                     PXR_Manager.Instance.PollEvent(eventDB);
                     break;
