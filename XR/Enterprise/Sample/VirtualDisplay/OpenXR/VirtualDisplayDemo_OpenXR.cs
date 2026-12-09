@@ -87,7 +87,14 @@ public class VirtualDisplayDemo_OpenXR : MonoBehaviour
         IntPtr surface = IntPtr.Zero;
         yield return new WaitUntil(() =>
         {
+#if XR_COMPOSITION_LAYERS_2_4_OR_GREATER
+            // GetInstanceID() is obsolete as an error from Unity 6.4 on; the layer id now comes from the manager.
+            surface = Unity.XR.CompositionLayers.Services.CompositionLayerManager.TryGetLayerId(_overlay, out int layerId)
+                ? OpenXRLayerUtility.GetLayerAndroidSurfaceObject(layerId)
+                : IntPtr.Zero;
+#else
             surface = OpenXRLayerUtility.GetLayerAndroidSurfaceObject(_overlay.GetInstanceID());
+#endif
 
             displayId = PXR_Enterprise.CreateVirtualDisplay("VirtualDisplayDemo", surface,
                 320, flags,720,1280);
